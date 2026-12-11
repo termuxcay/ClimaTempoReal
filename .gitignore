@@ -1,0 +1,10 @@
+# Build outputs
+rust-server/target/
+go-aggregator/*.exe
+*.pdb
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

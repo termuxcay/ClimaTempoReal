@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="description" content="Previsão minuto a minuto, radar de chuva e satélite ao vivo." />
+  <title>ClimaTempoReal — Previsão, Radar &amp; Satélite</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌤️</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://tilecache.rainviewer.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css?v=8" />
+</head>
+<body class="is-loading">
+  <div class="bg-glow"></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🌤️</div>
+      <div>
+        <div class="brand-name">ClimaTempoReal</div>
+        <div class="brand-sub">Previsão, radar de chuva e satélite ao vivo</div>
+      </div>
+    </div>
+
+    <div class="search-wrap">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input id="city-search" type="search" placeholder="Buscar cidade ou bairro...  ( / )" autocomplete="off"
+               role="combobox" aria-expanded="false" aria-controls="search-results" aria-label="Buscar cidade" />
+        <button id="geo-btn" class="icon-btn" title="Usar minha localização atual" aria-label="Usar minha localização">📍</button>
+      </div>
+      <div id="search-results" class="search-dropdown hidden" role="listbox"></div>
+    </div>
+
+    <div class="quick-cities">
+      <button class="pill" data-city="Angra dos Reis" data-lat="-23.0067" data-lon="-44.3181">Angra dos Reis</button>
+      <button class="pill" data-city="Rio de Janeiro" data-lat="-22.9068" data-lon="-43.1729">Rio</button>
+      <button class="pill" data-city="São Paulo" data-lat="-23.5505" data-lon="-46.6333">São Paulo</button>
+      <button class="pill" data-city="Curitiba" data-lat="-25.4284" data-lon="-49.2733">Curitiba</button>
+      <button class="pill" data-city="Florianópolis" data-lat="-27.5954" data-lon="-48.5480">Floripa</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="saved-bar" class="saved-bar hidden">
+      <span class="saved-title">⭐ Meus Locais:</span>
+      <div id="saved-locations" class="saved-list"></div>
+    </section>
+
+    <!-- ETA / Nowcast Alert Banner -->
+    <section id="eta-banner" class="eta-banner clear">
+      <div class="eta-left">
+        <span id="eta-badge" class="eta-badge">AO VIVO</span>
+        <div>
+          <h2 id="eta-headline">Carregando previsão...</h2>
+          <p id="eta-detail">Atualizando radar e satélite em tempo real...</p>
+        </div>
+      </div>
+      <div class="eta-right">
+        <button id="notify-btn" class="btn-secondary" title="Receber aviso quando a chuva estiver a 30 min">🔔 Avisar chuva</button>
+        <button id="share-btn" class="btn-secondary" title="Copiar link deste local">🔗</button>
+        <button id="refresh-btn" class="btn-secondary" title="Atualizar (R)">↻ Atualizar</button>
+        <span id="last-updated" class="mono muted" title="Última atualização">--:--</span>
+      </div>
+    </section>
+
+    <!-- Top Grid: Current Weather + Cloud/UV/Tips -->
+    <section class="hero-grid">
+      <div class="card current-card">
+        <div class="current-header">
+          <div>
+            <div class="city-title-row">
+              <h1 id="city-title">Angra dos Reis</h1>
+              <button id="save-location-btn" class="btn-save" title="Salvar este local nos favoritos">⭐ Salvar</button>
+            </div>
+            <p id="city-coords" class="mono muted">-23.01°, -44.32°</p>
+          </div>
+          <div id="current-icon" class="weather-emoji">⛅</div>
+        </div>
+        <div class="current-main">
+          <div class="temp-display">
+            <span id="current-temp" class="skel">--</span><span class="unit">°C</span>
+          </div>
+          <div class="current-meta">
+            <div id="current-cond" class="cond-text">--</div>
+            <div class="muted">Sensação térmica: <strong id="feels-like">--°C</strong></div>
+            <div class="muted">Chuva agora: <strong id="current-precip">-- mm/h</strong></div>
+          </div>
+        </div>
+        <p id="summary-line" class="summary-line muted"></p>
+        <div class="metrics-grid">
+          <div class="metric"><span class="metric-label">💧 Umidade</span><span id="metric-humidity" class="metric-val">--%</span><span id="metric-comfort" class="metric-sub"></span></div>
+          <div class="metric"><span class="metric-label">💨 Vento</span><span id="metric-wind" class="metric-val">-- km/h</span><span id="metric-beaufort" class="metric-sub"></span></div>
+          <div class="metric"><span class="metric-label">🌬️ Rajadas</span><span id="metric-gust" class="metric-val">-- km/h</span><span class="metric-sub">a 10 m do solo</span></div>
+          <div class="metric"><span class="metric-label">☀️ Índice UV</span><span id="metric-uv" class="metric-val">--</span><span id="metric-uv-sub" class="metric-sub"></span></div>
+          <div class="metric"><span class="metric-label">👁️ Visibilidade</span><span id="metric-vis" class="metric-val">-- km</span><span class="metric-sub">horizontal</span></div>
+          <div class="metric"><span class="metric-label">🧭 Pressão</span><span id="metric-pressure" class="metric-val">-- hPa</span><span id="metric-pressure-trend" class="metric-sub"></span></div>
+          <div class="metric"><span class="metric-label">🌡️ Ponto de orvalho</span><span id="metric-dew" class="metric-val">--°C</span><span class="metric-sub">umidade real do ar</span></div>
+          <div class="metric"><span class="metric-label">🫁 Qualidade do ar</span><span id="metric-aqi" class="metric-val">--</span><span id="metric-aqi-sub" class="metric-sub"></span></div>
+        </div>
+      </div>
+
+      <div class="card cloud-card">
+        <div class="sun-row">
+          <h3>☁️ Nuvens, Sol &amp; Dicas do Dia</h3>
+          <div class="sun-times mono muted">
+            <span title="Nascer do sol">🌅 <strong id="sunrise-time">--:--</strong></span>
+            <span title="Pôr do sol">🌇 <strong id="sunset-time">--:--</strong></span>
+          </div>
+        </div>
+        <div id="sun-progress" class="sun-progress" title="Posição do sol no dia">
+          <div class="sun-track"><div id="sun-dot" class="sun-dot"></div></div>
+          <span id="sun-hours" class="small muted"></span>
+        </div>
+
+        <div class="cloud-bars">
+          <div class="cloud-row">
+            <span>Nuvens Altas (&gt;6 km)</span>
+            <div class="bar-track"><div id="cloud-high-bar" class="bar-fill high" style="width:0%"></div></div>
+            <span id="cloud-high-val" class="mono">0%</span>
+          </div>
+          <div class="cloud-row">
+            <span>Nuvens Médias (2–6 km)</span>
+            <div class="bar-track"><div id="cloud-mid-bar" class="bar-fill mid" style="width:0%"></div></div>
+            <span id="cloud-mid-val" class="mono">0%</span>
+          </div>
+          <div class="cloud-row">
+            <span>Nuvens Baixas (&lt;2 km)</span>
+            <div class="bar-track"><div id="cloud-low-bar" class="bar-fill low" style="width:0%"></div></div>
+            <span id="cloud-low-val" class="mono">0%</span>
+          </div>
+        </div>
+
+        <div id="tips-grid" class="tips-grid"></div>
+      </div>
+    </section>
+
+    <!-- Live Satellite & Rain Radar Map -->
+    <section class="card map-section">
+      <div class="section-header">
+        <div>
+          <h3>🛰️ Satélite &amp; Radar de Chuva (Passado → Agora → Previsão +4h)</h3>
+          <p id="map-hint" class="muted small">Arraste o pino azul ou clique em "📌 Marcar no Mapa" para escolher sua posição exata</p>
+        </div>
+        <div class="layer-controls">
+          <div class="btn-group">
+            <button id="street-zoom-btn" class="layer-btn" title="Alternar entre zoom na rua e visão regional">🔍 Rua / Região</button>
+            <button id="pin-mode-btn" class="layer-btn" title="Clique no mapa para definir sua posição">📌 Marcar no Mapa</button>
+          </div>
+          <div class="btn-group">
+            <button class="layer-btn map-style-btn" data-style="light">☀️ Claro</button>
+            <button class="layer-btn map-style-btn" data-style="earth">🌍 Terreno</button>
+            <button class="layer-btn map-style-btn" data-style="dark">🌙 Escuro</button>
+          </div>
+          <div class="btn-group">
+            <button class="layer-btn" data-layer="both">Radar + Satélite</button>
+            <button class="layer-btn" data-layer="radar">Só Radar</button>
+            <button class="layer-btn" data-layer="satellite">Só Nuvens</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="map-wrapper">
+        <div id="radar-map"></div>
+        <div id="map-loading" class="map-loading hidden">Carregando camadas…</div>
+        <div class="map-legend">
+          <div class="legend-head">
+            <strong>Intensidade Chuva</strong>
+            <span class="muted">☁️ Nuvens em branco</span>
+          </div>
+          <div class="legend-bar"></div>
+          <div class="legend-labels">
+            <span>Fraca</span>
+            <span>Moderada</span>
+            <span>Forte</span>
+            <span>Tempestade</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="timeline-controls">
+        <button id="play-btn" class="btn-primary" title="Animar (Espaço)">▶ Animar</button>
+        <div id="slider-wrap" class="slider-wrap">
+          <input id="frame-slider" type="range" min="0" max="0" value="0" aria-label="Quadro do radar" />
+        </div>
+        <div class="frame-info">
+          <span id="frame-badge" class="frame-tag now">AGORA</span>
+          <span id="frame-time" class="mono">--:--</span>
+        </div>
+      </div>
+      <p class="muted small kbd-hint"><kbd>Espaço</kbd> anima · <kbd>←</kbd> <kbd>→</kbd> navega quadros · <kbd>R</kbd> atualiza · <kbd>/</kbd> busca</p>
+    </section>
+
+    <!-- Nowcast Timeline -->
+    <section class="card">
+      <div class="section-header">
+        <div>
+          <h3>⏱️ Chuva &amp; Nuvens nos Próximos Minutos e Horas</h3>
+          <p class="muted small">Intensidade a cada 15 minutos nas próximas 4 horas</p>
+        </div>
+        <div id="rain-peak" class="rain-peak small"></div>
+      </div>
+      <div id="rain-chart" class="chart rain-chart"></div>
+      <div id="nowcast-grid" class="nowcast-grid"></div>
+    </section>
+
+    <!-- Hourly 24h & Daily 7d -->
+    <section class="bottom-grid">
+      <div class="card">
+        <h3>🕒 Próximas 24 Horas</h3>
+        <div id="hourly-chart" class="chart hourly-chart"></div>
+        <div id="hourly-list" class="hourly-scroll"></div>
+      </div>
+
+      <div class="card">
+        <h3>📅 Próximos Dias da Semana</h3>
+        <div id="daily-list" class="daily-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div id="sources" class="sources"></div>
+    <span>ClimaTempoReal • sem anúncios, sem pop-ups, sem paywall • dados: Open-Meteo · RainViewer · NASA GIBS · OpenStreetMap</span>
+    <a class="gh-link" href="https://github.com/termuxcay/ClimaTempoReal" target="_blank" rel="noopener">Código aberto no GitHub ↗</a>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="engine.js?v=8"></script>
+  <script src="app.js?v=8"></script>
+</body>
+</html>
